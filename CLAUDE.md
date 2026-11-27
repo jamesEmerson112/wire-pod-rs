@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
-A Rust translation of the Go wire-pod `chipper` server, the voice backend for Anki/DDL Vector robots. The Go server works, so the job is to translate it, not to redesign it. The Go source lives in the sibling checkout `E:/GitHub/wire-pod` under `chipper/pkg/` and `chipper/cmd/`. That checkout is read-only: never edit, build, run, stash or check out anything there. It is also the production server on this machine until cutover.
+A Rust translation of the Go wire-pod `chipper` server, the voice backend for Anki/DDL Vector robots. The Go server works, so the job is to translate it, not to redesign it. The Go source lives in the sibling checkout `E:/GitHub/wire-pod` under `chipper/pkg/` and `chipper/cmd/`. That checkout is read-only: never edit, build, run, stash or check out anything there.
 
 The goal is a drop-in replacement: the same gRPC, HTTP and mDNS contract and the same state files under `%APPDATA%\wire-pod`, so switching servers is "stop one, start the other".
 
@@ -49,7 +49,7 @@ cargo xtask sync-assets --from ../wire-pod --check   # report drift, exit 1 if a
 cargo xtask sync-assets --from ../wire-pod           # copy drifted files, rewrite assets/MANIFEST.sha256
 ```
 
-Running the server against the real robot, and running only its web UI beside the Go server, are both in `RUNBOOK-SERVE.md`:
+Running the server against the real robot, and running only its web UI beside the installed server, are both in `RUNBOOK-SERVE.md`:
 
 ```bash
 cargo run -p wirepod-app -- serve --data-dir <copy> --asset-dir assets --web-dir frontend --sdk-ini-dir <scratch>
@@ -58,9 +58,9 @@ cargo run -p wirepod-app -- serve --web-only --bind 127.0.0.1 --web-port 18080 -
 
 While that server runs its binary is locked, so build and test with `CARGO_TARGET_DIR=E:/GitHub/wire-pod-rs-target-gate`.
 
-The build that ships has the Vosk engine and the Windows tray. CI cannot build it, because the libvosk import library is not in the repository, so run it locally before any push that touches the voice path: `bash scripts/gate-packaged.sh`. `scripts/deploy-windows.ps1` swaps it in over the installed Go binary and copies `frontend/` over the install's `webroot` (keeping Go's as `webroot-go`; `-SkipWebroot` leaves it), `-WebrootOnly` copies only `frontend/` and leaves the running server alone, and `-Rollback` swaps Go back; all three need an elevated PowerShell and the user present.
+The build that ships has the Vosk engine and the Windows tray. CI cannot build it, because the libvosk import library is not in the repository, so run it locally before any push that touches the voice path: `bash scripts/gate-packaged.sh`. `scripts/deploy-windows.ps1` swaps it in over the installed binary, keeping Go's as `chipper-go.exe`, and copies `frontend/` over the install's `webroot` (keeping Go's as `webroot-go`; `-SkipWebroot` leaves it), `-WebrootOnly` copies only `frontend/` and leaves the running server alone, and `-Rollback` swaps Go back; all three need an elevated PowerShell and the user present.
 
-The SDK-app trial serves the router on `127.0.0.1:18080` beside the production Go server; `RUNBOOK-SDK-TRIAL.md` is the procedure:
+The SDK-app trial serves the router on `127.0.0.1:18080` beside the installed server; `RUNBOOK-SDK-TRIAL.md` is the procedure:
 
 ```bash
 cargo run -p wirepod-app -- sdk-trial
@@ -106,8 +106,8 @@ The rest of `assets/` is still vendored byte-identically from the Go repo and sy
 
 ## Live environment
 
-- The Go `chipper.exe` is the production server here, and it is also the WirePod tray icon: one process, not a tray app supervising a server. It listens on 80, 443, 8080 and 8084 with state in `%APPDATA%\wire-pod`, and keeps its tray settings and `LastRunningPID` under `HKCU\Software\wire-pod`. Health probe: `curl http://localhost:8080/api/is_running` returns `true`.
-- The installed binary is built from `E:/GitHub/WirePod`, the Go wrapper that holds the Windows tray and installer, and M6 translates its tray. That checkout is read-only reference, like the Go one. Its uncommitted `go.mod` and `go.sum` changes are the user's and stay.
+- The installed `chipper.exe` is this repo's tray build, which `scripts/deploy-windows.ps1` put in place of Go's. Go's binary sits beside it as `chipper-go.exe`, and `-Rollback` swaps it back. The server is also the WirePod tray icon: one process, not a tray app supervising a server. It listens on 80, 443, 8080 and 8084 with state in `%APPDATA%\wire-pod`, and keeps its tray settings and `LastRunningPID` under `HKCU\Software\wire-pod`. Health probe: `curl http://localhost:8080/api/is_running` returns `true`.
+- Go's installed binary was built from `E:/GitHub/WirePod`, the Go wrapper that holds the Windows tray and installer. That checkout is read-only reference, like the Go one. Its uncommitted `go.mod` and `go.sum` changes are the user's and stay.
 - The robot is ESN 00303f28 at 192.168.8.203 in escape-pod mode, and it finds the server through the mDNS name `escapepod`.
 - Outside a session with the user present: nothing binds 80, 443, 8080 or 8084, nothing registers or browses mDNS, nothing contacts the robot, nothing reads or writes `%APPDATA%\wire-pod` or `~/.anki_vector`, and nothing reads or writes `HKCU\Software\wire-pod` or the `wire-pod` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Tests that need the registry use a scratch key under `HKCU\Software\wire-pod-rs-test`. Tests bind `127.0.0.1:0` and use temporary directories.
 - Never write a token, GUID, key or hash value from the live state into any file, commit message or report.
